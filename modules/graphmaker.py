@@ -2827,6 +2827,102 @@ def create_multiple_resources(tfdata: Dict[str, Any]) -> Dict[str, Any]:
     return tfdata
 
 
+def drop_architecture_glue(tfdata: Dict[str, Any]) -> None:
+    """Delete inventory nodes and the lines that only existed because of them.
+
+    ``simplify_graphdict`` reconnects across a deleted node. That is right for
+    a subnet. It is wrong for an IAM policy or an alarm: the policy's other
+    side is every resource it was allowed to touch, and bridging draws all of
+    those arrows. This pass removes the glue and does not replace it.
+
+    A same-type cluster (``aws_group.aws_cloudwatch_metric_alarm``) goes with
+    the type it was holding. Service groups such as ``aws_group.aws_lambda_function``
+    stay.
+
+    Mutates tfdata['graphdict'] in place.
+    """
+    constants = _load_config_constants(tfdata)
+    remove_types = set(constants.get("ARCHITECTURE_REMOVE_NODES", []))
+    if not remove_types:
+        return
+
+    def _is_glue(name: str) -> bool:
+        base = helpers.get_no_module_name(name) or name
+        parts = base.split(".")
+        resource_type = parts[0]
+        if resource_type in remove_types:
+            return True
+        # aws_group.<resource type> is the auto-group box for that type.
+        if resource_type == "aws_group" and len(parts) > 1:
+            return parts[1] in remove_types
+        return False
+
+    for node in [node for node in tfdata.get("graphdict", {}) if _is_glue(node)]:
+        helpers.delete_node(
+            tfdata, node, remove_from_connections=True, delete_meta_data=True
+        )
+
+
+def collapse_architecture_nodes(tfdata: Dict[str, Any]) -> None:
+    """Fold repeated service types into one node each.
+
+    Members of a collapsed type disappear. One node replaces them and keeps
+    every connection they had to a different type, once. The auto-group box
+    that was holding those members goes with them.
+
+    Mutates tfdata['graphdict'] in place.
+    """
+    constants = _load_config_constants(tfdata)
+    collapse_types = list(constants.get("ARCHITECTURE_COLLAPSE_NODES", []))
+    if not collapse_types:
+        return
+    graphdict = tfdata.get("graphdict", {})
+
+    def _type_of(name: str) -> str:
+        base = helpers.get_no_module_name(name) or name
+        return base.split(".")[0]
+
+    for resource_type in collapse_types:
+        members = [node for node in list(graphdict) if _type_of(node) == resource_type]
+        if len(members) < 2:
+            continue
+        group_name = f"aws_group.{resource_type}"
+        collapsed = f"{resource_type}.group"
+        member_set = set(members)
+        if group_name in graphdict:
+            member_set.add(group_name)
+
+        merged: list = []
+        for member in members:
+            for connection in graphdict.get(member, []):
+                if connection in member_set or _type_of(connection) == resource_type:
+                    continue
+                if connection not in merged:
+                    merged.append(connection)
+
+        for member in member_set:
+            helpers.delete_node(
+                tfdata,
+                member,
+                remove_from_connections=False,
+                delete_meta_data=True,
+            )
+
+        def _rewrite(connection: str) -> str:
+            if connection in member_set or _type_of(connection) == resource_type:
+                return collapsed
+            return connection
+
+        for key in list(graphdict):
+            rewritten = []
+            for connection in graphdict[key]:
+                replacement = _rewrite(connection)
+                if replacement != key and replacement not in rewritten:
+                    rewritten.append(replacement)
+            graphdict[key] = rewritten
+        graphdict[collapsed] = [item for item in merged if item != collapsed]
+
+
 def simplify_graphdict(tfdata: Dict[str, Any]) -> None:
     """Remove networking group nodes from graphdict for simplified diagrams.
 

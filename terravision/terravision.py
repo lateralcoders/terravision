@@ -144,6 +144,22 @@ def _show_banner() -> None:
     click.echo()
 
 
+def _apply_view(tfdata: Dict[str, Any], simplified: bool, architecture: bool) -> bool:
+    """Apply --architecture and --simplified. Returns whether either ran.
+
+    Architecture runs first and deletes glue without bridging. Simplified then
+    collapses the network boxes and does bridge those, which is what a subnet
+    in front of a service needs.
+    """
+    if architecture:
+        graphmaker.drop_architecture_glue(tfdata)
+    if simplified or architecture:
+        graphmaker.simplify_graphdict(tfdata)
+    if architecture:
+        graphmaker.collapse_architecture_nodes(tfdata)
+    return simplified or architecture
+
+
 def _enrich_graph_data(
     tfdata: Dict[str, Any], debug: bool, already_processed: bool
 ) -> Dict[str, Any]:
@@ -453,6 +469,12 @@ def cli(ctx) -> None:
     default=False,
     help="Simplified high level services shown only",
 )
+@click.option(
+    "--architecture",
+    is_flag=True,
+    default=False,
+    help="Service-level diagram: drop IAM, alarms, and other glue without reconnecting through them, then apply --simplified",
+)
 @click.option("--annotate", default="", help="Path to custom annotations file (YAML)")
 @click.option(
     "--ai-annotate",
@@ -524,6 +546,7 @@ def draw(
     format: str,
     show: bool,
     simplified: bool,
+    architecture: bool,
     annotate: str,
     ai_annotate: str,
     avl_classes: Any,
@@ -565,10 +588,9 @@ def draw(
         aibackend=ai_annotate,
     )
 
-    # Strip networking groups for simplified diagrams, bridging connections
-    if simplified:
-        graphmaker.simplify_graphdict(tfdata)
-        _print_graph_debug(tfdata["graphdict"], "Simplified graphviz dictionary")
+    if _apply_view(tfdata, simplified, architecture):
+        label = "Architecture" if architecture else "Simplified"
+        _print_graph_debug(tfdata["graphdict"], f"{label} graphviz dictionary")
 
     helpers.USE_TF_NAMES = use_tf_names
     helpers.USE_RESOURCE_NAMES = use_resource_names
@@ -633,6 +655,12 @@ def draw(
     help="Simplified high level services shown only",
 )
 @click.option(
+    "--architecture",
+    is_flag=True,
+    default=False,
+    help="Service-level diagram: drop IAM, alarms, and other glue without reconnecting through them, then apply --simplified",
+)
+@click.option(
     "--ai-annotate",
     default="",
     type=click.Choice(["", "bedrock", "ollama", "restapi"], case_sensitive=False),
@@ -671,6 +699,7 @@ def graphdata(
     workspace: str,
     show_services: bool,
     simplified: bool,
+    architecture: bool,
     annotate: str,
     ai_annotate: str,
     avl_classes: Any,
@@ -707,8 +736,7 @@ def graphdata(
         upgrade,
         aibackend=ai_annotate if not show_services else "",
     )
-    if simplified:
-        graphmaker.simplify_graphdict(tfdata)
+    _apply_view(tfdata, simplified, architecture)
     click.echo(click.style("\nFinal Output JSON Dictionary :", fg="white", bold=True))
     unique = helpers.unique_services(tfdata["graphdict"])
     # Each node in its innermost container only, as the Graph Format says
@@ -771,6 +799,12 @@ def graphdata(
     is_flag=True,
     default=False,
     help="Simplified high level services shown only",
+)
+@click.option(
+    "--architecture",
+    is_flag=True,
+    default=False,
+    help="Service-level diagram: drop IAM, alarms, and other glue without reconnecting through them, then apply --simplified",
 )
 @click.option("--annotate", default="", help="Path to custom annotations file (YAML)")
 @click.option(
@@ -847,6 +881,7 @@ def visualise(
     outfile: str,
     show: bool,
     simplified: bool,
+    architecture: bool,
     annotate: str,
     planfile: str,
     graphfile: str,
@@ -905,9 +940,7 @@ def visualise(
         aibackend=ai_annotate,
     )
 
-    # Strip networking groups for simplified diagrams
-    if simplified:
-        graphmaker.simplify_graphdict(tfdata)
+    _apply_view(tfdata, simplified, architecture)
 
     helpers.USE_TF_NAMES = use_tf_names
     helpers.USE_RESOURCE_NAMES = use_resource_names

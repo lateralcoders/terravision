@@ -216,6 +216,93 @@ AWS_SIMPLIFIED_COMPUTE_TYPES = [
     "aws_eks_cluster",
 ]
 
+# Extra nodes --architecture deletes on top of the simplified list.
+# These are inventory: they have icons, and on a whole-product stack they
+# become a wall of lines. They are removed without bridging, so an IAM
+# policy that touched fifty resources does not leave fifty new arrows.
+# Service nodes (Lambda, DynamoDB, the API, AgentCore, Aurora) stay.
+AWS_ARCHITECTURE_REMOVE_NODES = [
+    "aws_iam_role",
+    "aws_iam_policy",
+    "aws_iam_role_policy",
+    "aws_iam_role_policy_attachment",
+    "aws_iam_instance_profile",
+    "aws_iam_group",
+    "aws_iam_user",
+    "aws_iam_user_policy",
+    "aws_cloudwatch_metric_alarm",
+    "aws_cloudwatch_log_metric_filter",
+    "aws_cloudwatch_log_group",
+    "aws_lambda_permission",
+    "aws_lambda_function_event_invoke_config",
+    "aws_lambda_layer_version",
+    "aws_security_group",
+    "aws_security_group_rule",
+    "aws_vpc_security_group_ingress_rule",
+    "aws_vpc_security_group_egress_rule",
+    "aws_network_acl",
+    "aws_network_acl_rule",
+    "aws_s3_bucket_public_access_block",
+    "aws_s3_bucket_server_side_encryption_configuration",
+    "aws_s3_bucket_versioning",
+    "aws_s3_bucket_cors_configuration",
+    "aws_s3_bucket_lifecycle_configuration",
+    "aws_s3_bucket_policy",
+    "aws_s3_bucket_ownership_controls",
+    "aws_ecr_repository",
+    "aws_ecr_lifecycle_policy",
+    "aws_ecr_repository_policy",
+    "aws_dynamodb_table_item",
+    "aws_secretsmanager_secret",
+    "aws_secretsmanager_secret_version",
+    "aws_kms_key",
+    "aws_kms_alias",
+    "aws_ssm_parameter",
+    "aws_acm_certificate",
+    "aws_acm_certificate_validation",
+    "aws_backup_plan",
+    "aws_backup_selection",
+    "aws_backup_vault",
+    "aws_backup_vault_lock_configuration",
+    "aws_backup_vault_policy",
+    "aws_appautoscaling_target",
+    "aws_appautoscaling_policy",
+    "aws_appautoscaling_scheduled_action",
+    "aws_cloudwatch_event_archive",
+    "aws_sqs_queue_policy",
+    "aws_sns_topic_policy",
+    "time_sleep",
+    "null_resource",
+    "terraform_data",
+    "random_password",
+    "random_id",
+    # Attachment and placement records. The service they hang off stays.
+    "aws_cloudfront_origin_access_control",
+    "aws_efs_mount_target",
+    "aws_efs_access_point",
+    "aws_efs_backup_policy",
+    "aws_service_discovery_private_dns_namespace",
+    "aws_service_discovery_service",
+    "aws_rds_cluster_instance",
+    "aws_bedrockagentcore_oauth2_credential_provider",
+    "aws_iam_openid_connect_provider",
+    "aws_iam_access_key",
+    "aws_sesv2_configuration_set_event_destination",
+    "aws_s3_bucket_notification",
+    "aws_cloudwatch_dashboard",
+    "aws_vpc_endpoint",
+    "aws_subnets",
+]
+
+# Types --architecture folds into a single node. A product stack has dozens
+# of Lambdas and tables; drawing each one, and every reference between them,
+# is an inventory, not an architecture. The folded node keeps the union of
+# their connections to everything else.
+AWS_ARCHITECTURE_COLLAPSE_NODES = [
+    "aws_lambda_function",
+    "aws_dynamodb_table",
+]
+
 # Nodes to be drawn first inside the AWS Cloud but outside any subnets or VPCs
 AWS_EDGE_NODES = [
     "aws_route53",
