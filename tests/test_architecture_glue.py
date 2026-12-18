@@ -65,10 +65,10 @@ def test_collapse_architecture_nodes_folds_lambdas_into_one():
     assert "aws_lambda_function.app" not in graph
     assert "aws_lambda_function.worker" not in graph
     assert "aws_group.aws_lambda_function" not in graph
-    assert set(graph["aws_lambda_function.group"]) == {
+    assert set(graph["aws_lambda_function.function"]) == {
         "aws_dynamodb_table.history",
         "aws_s3_bucket.uploads",
         "aws_iam_role_policy.app",
     }
-    assert "aws_lambda_function.group" in graph["aws_cloudwatch_metric_alarm.errors"]
+    assert "aws_lambda_function.function" in graph["aws_cloudwatch_metric_alarm.errors"]
     assert "aws_dynamodb_table.history" in graph

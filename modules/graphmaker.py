@@ -2887,7 +2887,8 @@ def collapse_architecture_nodes(tfdata: Dict[str, Any]) -> None:
         if len(members) < 2:
             continue
         group_name = f"aws_group.{resource_type}"
-        collapsed = f"{resource_type}.group"
+        # ".function" / ".table" so the label reads "Lambda Function", not "group".
+        collapsed = f"{resource_type}.{resource_type.split('_')[-1]}"
         member_set = set(members)
         if group_name in graphdict:
             member_set.add(group_name)

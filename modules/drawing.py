@@ -736,6 +736,16 @@ def _draw_group_links(tfdata: Dict[str, Any], diagram) -> None:
             )
 
 
+# Types with no icon of their own, drawn as the service they belong to.
+# A function URL is a Lambda, a gateway target is the AgentCore gateway,
+# and an AppSync channel namespace is AppSync. A blank box reads as missing.
+_ICON_ALIASES = {
+    "aws_lambda_function_url": "aws_lambda_function",
+    "aws_bedrockagentcore_gateway_target": "aws_bedrockagentcore_gateway",
+    "aws_appsync_channel_namespace": "aws_appsync_api",
+}
+
+
 def _node_class_for(resource_type: str, tfdata: Dict[str, Any]):
     """Return the icon class for a resource type, falling back to a generic one.
 
@@ -745,6 +755,7 @@ def _node_class_for(resource_type: str, tfdata: Dict[str, Any]):
     with no message at all. Drawing a generic box is far better than silently
     losing infrastructure - and the warning says what to add an icon for.
     """
+    resource_type = _ICON_ALIASES.get(resource_type, resource_type)
     node_class = getattr(sys.modules[__name__], resource_type, None)
     if node_class is not None:
         return node_class

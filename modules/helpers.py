@@ -1202,6 +1202,8 @@ _BRAND_CASING = {
         "CloudWatch",
         "CloudTrail",
         "CloudFormation",
+        "AgentCore",
+        "AppSync",
         "EventBridge",
         "CosmosDB",
         "DocumentDB",
@@ -1449,6 +1451,8 @@ def pretty_name(name: str, show_title=True, is_group=False) -> str:
                 "topic",
                 "stream",
                 "cluster",
+                "rds_cluster",
+                "bedrockagentcore_agent_runtime",
                 "service",
                 "task_definition",
                 "subnet",
@@ -1519,7 +1523,10 @@ def pretty_name(name: str, show_title=True, is_group=False) -> str:
     # first only got in its way: that cuts at a fixed 21 characters with no
     # idea how wide the card is, so "Route Table Rt Apps" was split after "Rt"
     # and the pieces could not be packed back together.
-    return _fit_to_card(final, provider=provider)
+    # Three rows, not two. Two rows spent the card on the service word and
+    # cut the name ("Schedule" / "Integrations To..."). A third row holds
+    # "Integrations Tools Refresh" without widening the icon.
+    return _fit_to_card(final, max_lines=3, provider=provider)
 
 
 def node_label(name: str, tfdata: Dict[str, Any], is_group: bool = False) -> str:
