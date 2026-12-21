@@ -2857,10 +2857,160 @@ def drop_architecture_glue(tfdata: Dict[str, Any]) -> None:
             return parts[1] in remove_types
         return False
 
-    for node in [node for node in tfdata.get("graphdict", {}) if _is_glue(node)]:
+    bridge_types = set(constants.get("ARCHITECTURE_BRIDGE_NODES", []))
+
+    def _is_bridge(name: str) -> bool:
+        base = helpers.get_no_module_name(name) or name
+        return base.split(".")[0] in bridge_types
+
+    def _is_cert_record(name: str) -> bool:
+        base = helpers.get_no_module_name(name) or name
+        if not base.startswith("aws_route53_record."):
+            return False
+        if "cert_validation" in base:
+            return True
+        meta = (tfdata.get("meta_data") or {}).get(name) or {}
+        record_name = meta.get("name") or (meta.get("values") or {}).get("name") or ""
+        return isinstance(record_name, str) and record_name.startswith("_")
+
+    for node in [node for node in tfdata.get("graphdict", {}) if _is_bridge(node)]:
+        _bridge_across(tfdata, node, remove_types, bridge_types)
         helpers.delete_node(
             tfdata, node, remove_from_connections=True, delete_meta_data=True
         )
+
+    for node in [
+        node
+        for node in tfdata.get("graphdict", {})
+        if _is_glue(node) or _is_cert_record(node)
+    ]:
+        helpers.delete_node(
+            tfdata, node, remove_from_connections=True, delete_meta_data=True
+        )
+
+
+def _bridge_across(
+    tfdata: Dict[str, Any],
+    node: str,
+    remove_types: set,
+    bridge_types: set,
+) -> None:
+    """Join the services a connector sat between, before the connector is deleted."""
+    graphdict = tfdata.get("graphdict", {})
+
+    def _type_of(name: str) -> str:
+        base = helpers.get_no_module_name(name) or name
+        return base.split(".")[0]
+
+    def _keep(name: str) -> bool:
+        kind = _type_of(name)
+        if kind in bridge_types:
+            return False
+        if kind in remove_types:
+            return False
+        return name in graphdict
+
+    predecessors = [
+        key
+        for key, connections in graphdict.items()
+        if node in connections and key != node and _keep(key)
+    ]
+    successors = [
+        successor
+        for successor in graphdict.get(node, [])
+        if successor != node and _keep(successor)
+    ]
+
+    pairs = []
+    if predecessors and successors:
+        pairs = [(pred, succ) for pred in predecessors for succ in successors]
+    else:
+        kept = []
+        for neighbor in predecessors + successors:
+            if neighbor not in kept:
+                kept.append(neighbor)
+        if len(kept) == 2:
+            left, right = kept
+            ends = {"aws_efs_file_system", "aws_sns_topic", "aws_s3_bucket"}
+            if _type_of(left) in ends and _type_of(right) not in ends:
+                pairs = [(right, left)]
+            else:
+                pairs = [(left, right)]
+
+    for source, dest in pairs:
+        if source == dest:
+            continue
+        graphdict.setdefault(source, [])
+        if dest not in graphdict[source]:
+            graphdict[source].append(dest)
+
+
+def label_architecture_nodes(tfdata: Dict[str, Any]) -> None:
+    """Put the domain, file-system name, or topic name on the card.
+
+    The default label is the resource type plus the Terraform name, which for
+    these is ``route_53``, ``efs``, or ``sns``. The plan has the real name.
+    """
+    updates = tfdata.setdefault("annotations", {}).setdefault("update", {})
+    meta = tfdata.get("meta_data") or {}
+
+    original = tfdata.get("original_metadata") or {}
+
+    def _lookup(bag: Dict[str, Any], node: str) -> Dict[str, Any]:
+        candidates = [node, node.split("~")[0], node.split("[")[0], node.split("~")[0].split("[")[0]]
+        for key in candidates:
+            value = bag.get(key)
+            if isinstance(value, dict):
+                return value
+        stem = node.split("~")[0].split("[")[0]
+        for key, value in bag.items():
+            if (
+                isinstance(key, str)
+                and key.split("~")[0].split("[")[0] == stem
+                and isinstance(value, dict)
+            ):
+                return value
+        return {}
+
+    def _meta_for(node: str) -> Dict[str, Any]:
+        # Plan metadata keeps the resolved name. The HCL metadata often still
+        # says ${each.value.name} or ${var.domain_name}.
+        resolved = _lookup(original, node)
+        current = _lookup(meta, node)
+        merged = dict(current)
+        for key, value in resolved.items():
+            if key not in merged or (
+                isinstance(merged.get(key), str) and "${" in merged.get(key, "")
+            ):
+                merged[key] = value
+        return merged
+
+    for node in tfdata.get("graphdict", {}):
+        base = helpers.get_no_module_name(node) or node
+        kind = base.split(".")[0]
+        values = _meta_for(node)
+        label = ""
+        if kind == "aws_route53_record":
+            domain = values.get("name") or ""
+            record_type = values.get("type") or ""
+            if isinstance(domain, str) and domain:
+                label = domain if not record_type else f"{domain}\n{record_type}"
+        elif kind == "aws_efs_file_system":
+            tags = values.get("tags") if isinstance(values.get("tags"), dict) else {}
+            fs_name = values.get("name") or tags.get("Name") or values.get("creation_token")
+            if isinstance(fs_name, str) and fs_name:
+                label = f"EFS\n{fs_name}"
+        elif kind == "aws_sns_topic":
+            topic = values.get("name") or ""
+            if isinstance(topic, str) and topic:
+                label = f"SNS\n{topic}"
+        if not label:
+            continue
+        current = updates.get(node)
+        if not isinstance(current, dict):
+            current = {}
+        current["label"] = label
+        updates[node] = current
 
 
 def collapse_architecture_nodes(tfdata: Dict[str, Any]) -> None:

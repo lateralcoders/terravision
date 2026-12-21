@@ -1001,6 +1001,47 @@ def _card_chars(provider: str = "") -> int:
     return max(8, int(card_pts / (fontsize * 0.55)))
 
 
+def _break_hyphen(word: str, max_chars: int) -> list:
+    """Split a long hyphenated name so ``koshu-stable-weaviate-data`` can wrap."""
+    if len(word) <= max_chars or "-" not in word.strip("-"):
+        return [word]
+    parts = word.split("-")
+    lines = []
+    current = parts[0]
+    for part in parts[1:]:
+        candidate = f"{current}-{part}"
+        if len(candidate) <= max_chars:
+            current = candidate
+        else:
+            lines.append(current + "-")
+            current = part
+    lines.append(current)
+    return lines
+
+
+def _break_dotted(word: str, max_chars: int) -> list:
+    """Split a long dotted name so a domain can wrap instead of ending in ....
+
+    ``code-buddy-vpc.askdanadental.ai`` does not fit one card row. Breaking
+    after a dot keeps both halves readable. A token with no dot is left alone
+    and ``cut`` shortens it.
+    """
+    if len(word) <= max_chars or "." not in word.strip("."):
+        return [word]
+    parts = word.split(".")
+    lines = []
+    current = parts[0]
+    for part in parts[1:]:
+        candidate = f"{current}.{part}"
+        if len(candidate) <= max_chars:
+            current = candidate
+        else:
+            lines.append(current + ".")
+            current = part
+    lines.append(current)
+    return lines
+
+
 def _fit_to_card(
     text: str, max_lines: int = 2, provider: str = "", elide: str = "end"
 ) -> str:
@@ -1031,7 +1072,11 @@ def _fit_to_card(
         return w[: max_chars - 3].rstrip() + "..."
 
     lines = []
+    words = []
     for word in text.split():
+        for piece in _break_dotted(word, max_chars):
+            words.extend(_break_hyphen(piece, max_chars))
+    for word in words:
         if lines and len(lines[-1]) + 1 + len(word) <= max_chars:
             lines[-1] += " " + word
         else:
@@ -1545,7 +1590,9 @@ def node_label(name: str, tfdata: Dict[str, Any], is_group: bool = False) -> str
             if is_group:
                 return dot_text(text)
             return dot_text(
-                _fit_to_card(text, provider=get_provider_for_resource(name))
+                _fit_to_card(
+                    text, max_lines=3, provider=get_provider_for_resource(name)
+                )
             )
     return dot_text(pretty_name(name, is_group=is_group))
 
@@ -2067,9 +2114,16 @@ def consolidated_node_check(
     # Load provider-specific constants
     config_constants = _get_provider_config_constants(tfdata)
     CONSOLIDATED_NODES = config_constants["CONSOLIDATED_NODES"]
+    # Architecture diagrams keep these apart so the card can carry the domain,
+    # the file-system name, or the topic name. The default merge throws those away.
+    skip_prefixes = ()
+    if tfdata.get("architecture"):
+        skip_prefixes = ("aws_route53", "aws_efs_file_system", "aws_sns_topic")
 
     for checknode in CONSOLIDATED_NODES:
         prefix = str(list(checknode.keys())[0])
+        if prefix in skip_prefixes:
+            continue
         if get_no_module_name(resource_type).startswith(prefix) and resource_type:
             return checknode[prefix]["resource_name"]
     return False

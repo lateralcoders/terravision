@@ -93,6 +93,7 @@ def _safe_compile_tfdata(
     graphfile: str = "",
     upgrade: bool = False,
     aibackend: str = "",
+    architecture: bool = False,
 ) -> Dict[str, Any]:
     """Run compile_tfdata with TerravisionError handling.
 
@@ -111,6 +112,7 @@ def _safe_compile_tfdata(
             graphfile,
             upgrade,
             aibackend=aibackend,
+            architecture=architecture,
         )
     except helpers.TerravisionError as e:
         if debug:
@@ -157,6 +159,7 @@ def _apply_view(tfdata: Dict[str, Any], simplified: bool, architecture: bool) ->
         graphmaker.simplify_graphdict(tfdata)
     if architecture:
         graphmaker.collapse_architecture_nodes(tfdata)
+        graphmaker.label_architecture_nodes(tfdata)
     return simplified or architecture
 
 
@@ -225,6 +228,7 @@ def compile_tfdata(
     graphfile: str = "",
     upgrade: bool = False,
     aibackend: str = "",
+    architecture: bool = False,
 ) -> Dict[str, Any]:
     """Compile Terraform data from source files into enriched graph dictionary.
 
@@ -333,6 +337,9 @@ def compile_tfdata(
             )
 
     if "all_resource" in tfdata:
+        # Set before consolidation. Route 53, EFS, and SNS are merged into one
+        # anonymous node by default, and that merge cannot be undone later.
+        tfdata["architecture"] = architecture
         _print_graph_debug(tfdata["graphdict"], "Terraform JSON graph dictionary")
         try:
             tfdata = _enrich_graph_data(tfdata, debug, already_processed)
@@ -586,6 +593,7 @@ def draw(
         graphfile,
         upgrade,
         aibackend=ai_annotate,
+        architecture=architecture,
     )
 
     if _apply_view(tfdata, simplified, architecture):
@@ -735,6 +743,7 @@ def graphdata(
         graphfile,
         upgrade,
         aibackend=ai_annotate if not show_services else "",
+        architecture=architecture,
     )
     _apply_view(tfdata, simplified, architecture)
     click.echo(click.style("\nFinal Output JSON Dictionary :", fg="white", bold=True))
@@ -938,6 +947,7 @@ def visualise(
         graphfile,
         upgrade,
         aibackend=ai_annotate,
+        architecture=architecture,
     )
 
     _apply_view(tfdata, simplified, architecture)

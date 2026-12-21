@@ -294,6 +294,17 @@ AWS_ARCHITECTURE_REMOVE_NODES = [
     "aws_subnets",
 ]
 
+# Deleted in architecture mode, but the two services on either side are joined
+# first. A mount target is the only line from Weaviate to its file system, and
+# the SES event destination is the only line from the configuration set to the
+# email-events topic. Dropping them without that line leaves the service floating.
+AWS_ARCHITECTURE_BRIDGE_NODES = [
+    "aws_efs_mount_target",
+    "aws_efs_access_point",
+    "aws_sesv2_configuration_set_event_destination",
+    "aws_cloudfront_origin_access_control",
+]
+
 # Types --architecture folds into a single node. A product stack has dozens
 # of Lambdas and tables; drawing each one, and every reference between them,
 # is an inventory, not an architecture. The folded node keeps the union of
