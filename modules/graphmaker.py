@@ -2945,6 +2945,30 @@ def _bridge_across(
             graphdict[source].append(dest)
 
 
+def _connect_bastion(tfdata: Dict[str, Any]) -> None:
+    """Draw the bastion's path to the service it administers.
+
+    The only Terraform link is a security-group rule, and architecture mode
+    deletes those rules. The Weaviate admin bastion exists to reach Weaviate,
+    which runs on the ECS service, so the diagram gets that line back.
+    """
+    graphdict = tfdata.get("graphdict", {})
+    bastions = [node for node in graphdict if "bastion" in node and "aws_instance." in node]
+    targets = [
+        node
+        for node in graphdict
+        if (helpers.get_no_module_name(node) or node).split(".")[0]
+        in ("aws_fargate", "aws_ecs_service", "aws_ecs_cluster")
+    ]
+    if not bastions or not targets:
+        return
+    target = targets[0]
+    for bastion in bastions:
+        graphdict.setdefault(bastion, [])
+        if target not in graphdict[bastion]:
+            graphdict[bastion].append(target)
+
+
 def label_architecture_nodes(tfdata: Dict[str, Any]) -> None:
     """Put the domain, file-system name, or topic name on the card.
 
@@ -3004,6 +3028,22 @@ def label_architecture_nodes(tfdata: Dict[str, Any]) -> None:
             topic = values.get("name") or ""
             if isinstance(topic, str) and topic:
                 label = f"SNS\n{topic}"
+        elif kind == "aws_cloudfront_distribution":
+            aliases = values.get("aliases") or []
+            alias = aliases[0] if isinstance(aliases, list) and aliases else ""
+            tags = values.get("tags") if isinstance(values.get("tags"), dict) else {}
+            if isinstance(alias, str) and alias and "${" not in alias:
+                label = f"CloudFront\n{alias}"
+            elif "org" in node:
+                label = "CloudFront\nOrg assets"
+            elif isinstance(tags.get("Name"), str) and tags.get("Name"):
+                label = f"CloudFront\n{tags['Name']}"
+        elif kind == "aws_instance" and "bastion" in node:
+            tags = values.get("tags") if isinstance(values.get("tags"), dict) else {}
+            host = values.get("name") or tags.get("Name") or ""
+            label = "Weaviate bastion"
+            if isinstance(host, str) and host and "${" not in host:
+                label = f"Weaviate bastion\n{host}"
         if not label:
             continue
         current = updates.get(node)
@@ -3011,6 +3051,8 @@ def label_architecture_nodes(tfdata: Dict[str, Any]) -> None:
             current = {}
         current["label"] = label
         updates[node] = current
+
+    _connect_bastion(tfdata)
 
 
 def collapse_architecture_nodes(tfdata: Dict[str, Any]) -> None:
