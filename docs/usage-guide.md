@@ -140,6 +140,7 @@ terravision draw [OPTIONS]
 | `--varfile` | Variable file (can use multiple times) | None | `--varfile prod.tfvars` |
 | `--show` | Open diagram after generation | False | `--show` |
 | `--simplified` | Generate simplified high-level diagram | False | `--simplified` |
+| `--architecture` | Service-level diagram: drop IAM, alarms, and other glue, then apply `--simplified` (LateralCoders fork) | False | `--architecture` |
 | `--annotate` | Path to annotations YAML file | None | `--annotate custom.yml` |
 | `--ai-annotate` | Generate AI annotations with specified backend (`bedrock`, `ollama`, `restapi`) | None | `--ai-annotate ollama` |
 | `--use-resource-names` | Label nodes with actual deployed resource names from Terraform plan | False | `--use-resource-names` |
@@ -184,6 +185,7 @@ terravision visualise [OPTIONS]
 | `--varfile` | Variable file (can use multiple times) | None | `--varfile prod.tfvars` |
 | `--show` | Auto-open HTML in default browser | False | `--show` |
 | `--simplified` | Generate simplified high-level diagram | False | `--simplified` |
+| `--architecture` | Service-level diagram: drop IAM, alarms, and other glue, then apply `--simplified` (LateralCoders fork) | False | `--architecture` |
 | `--annotate` | Path to annotations YAML file | None | `--annotate custom.yml` |
 | `--use-resource-names` | Label nodes with actual deployed resource names from Terraform plan | False | `--use-resource-names` |
 | `--fontsize` | Font size for resource labels in points | `28` | `--fontsize 50` |
@@ -242,6 +244,7 @@ terravision graphdata [OPTIONS]
 | `--source` | Source location | Current directory | `./path-to-your-terraform` |
 | `--outfile` | Output JSON filename (`.tvg.json` added if no `.json` extension; `.json` with `--show_services`) | `architecture.tvg.json` | `--outfile resources.json` |
 | `--show_services` | Show only unique services list | False | `--show_services` |
+| `--architecture` | Service-level graph: drop IAM, alarms, and other glue, then apply `--simplified` (LateralCoders fork) | False | `--architecture` |
 | `--planfile` | Pre-generated Terraform plan JSON | None | `--planfile plan.json` |
 | `--graphfile` | Pre-generated Terraform graph DOT | None | `--graphfile graph.dot` |
 | `--engine` | Infra engine binary: `terraform`, `tofu` (OpenTofu), or `auto` (detect) | `auto` | `--engine tofu` |
@@ -527,6 +530,14 @@ For large infrastructures, generate high-level overview:
 terravision draw --source ./path-to-your-terraform --simplified --outfile overview
 ```
 
+### Architecture Diagrams (LateralCoders fork)
+
+For a whole-product stack, `--architecture` drops inventory glue (IAM, alarms, security groups, bucket policies, and similar attachment records), applies `--simplified`, folds repeated Lambdas and DynamoDB tables into one node each, and labels Route 53, EFS, SNS, CloudFront, and the Weaviate bastion from plan metadata. See the [fork notes](../README.md#lateralcoders-fork).
+
+```bash
+terravision draw --source ./path-to-your-terraform --architecture --outfile overview
+```
+
 ### AI-Powered Annotations
 
 When you pass `--ai-annotate <backend>`, TerraVision uses an LLM to generate a `terravision.ai.yml` annotation file containing AI-suggested edge labels, titles, external actors, and flow sequences. The deterministic graph is never modified by the AI — all suggestions are written to the annotation file and merged with any existing `terravision.yml` at render time.
@@ -732,9 +743,10 @@ terravision draw --source ./infra --use-tf-names
 
 ### Large Terraform Projects
 
-1. **Use simplified mode** for overview diagrams:
+1. **Use simplified mode** for overview diagrams, or `--architecture` on this fork for a whole-product stack:
    ```bash
    terravision draw --source ./path-to-your-terraform --simplified
+   terravision draw --source ./path-to-your-terraform --architecture
    ```
 
 2. **Export to JSON first**, then generate multiple variants:

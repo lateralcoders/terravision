@@ -2,6 +2,31 @@
 
 <!-- mcp-name: io.github.patrickchugh/terravision -->
 
+> **LateralCoders fork.** This repository is a fork of [patrickchugh/terravision](https://github.com/patrickchugh/terravision). Custom work lives on `main` of [lateralcoders/terravision](https://github.com/lateralcoders/terravision). The rest of this README is the upstream TerraVision documentation.
+
+## LateralCoders fork
+
+Upstream TerraVision draws every Terraform resource. A whole-product stack such as Koshu stable is too large for that view: Graphviz hits its canvas limit and the PNG becomes an unreadable strip. This fork adds `--architecture`, a service-level view for that case.
+
+```bash
+terravision draw --source ./path-to-your-terraform --architecture --planfile plan.json --graphfile graph.dot
+```
+
+`--architecture` is on `draw`, `graphdata`, and `visualise`. It runs these steps:
+
+1. **Drop inventory glue.** IAM roles and policies, CloudWatch alarms and log groups, security groups and rules, S3 bucket settings, ECR repositories, secrets, KMS keys, ACM certificates, backup objects, and similar attachment records are deleted. Edges through those nodes go with them, so a policy that touched fifty resources leaves the service nodes in place.
+2. **Keep connectors that are the only path.** EFS mount targets and access points, the SES configuration-set event destination, and CloudFront origin access control are deleted after the services on either side are joined. Weaviate stays attached to its file system, and SES stays attached to the email-events topic.
+3. **Apply `--simplified`.** Network containers collapse the same way the upstream simplified view does.
+4. **Fold repeated services.** Multiple Lambdas become one Lambda node, and multiple DynamoDB tables become one table node. Connections to other services are kept.
+5. **Name the remaining cards from plan metadata.** Route 53 records show the domain and record type. EFS cards show the file-system name. SNS cards show the topic name. CloudFront cards show the alias, or `Org assets` when there is no alias. The Weaviate bastion is labeled as such and linked to the ECS service after its security-group rules are removed. Route 53, EFS, and SNS stay as separate cards so those names have a place to sit. Plan JSON is the source of the resolved names; HCL metadata often still has `${each.value.name}` or `${var.domain_name}`.
+6. **Readable cards.** Function URLs, AgentCore gateway targets, and AppSync channel namespaces use the icon of the service they belong to. Long names wrap on dots and hyphens, up to three lines.
+
+Certificate-validation DNS records, whose names start with `_`, are omitted from the architecture view.
+
+The Koshu Terraform itself is unchanged. Diagrams for a tenant are generated from a `terraform plan` and `terraform graph` of that root.
+
+---
+
 **Professional cloud architecture diagrams in official AWS, Azure and GCP style, from a description in Claude or ChatGPT or from your Terraform**
 
 [![pytest](https://img.shields.io/github/actions/workflow/status/patrickchugh/terravision/lint-and-test.yml?branch=main&label=pytest&logo=pytest&logoColor=white&style=flat-square)](https://github.com/patrickchugh/terravision/actions/workflows/lint-and-test.yml)
@@ -258,12 +283,13 @@ Works for AWS (`aws_*`), Azure (`azurerm_*`) and GCP (`google_*`). Full spec, sc
 terravision draw --source ./path-to-your-terraform --show                    # local directory
 terravision draw --source https://github.com/user/repo.git//subfolder --show # public Git repo
 terravision draw --source ./path-to-your-terraform --varfile prod.tfvars     # draw prod without prod access
+terravision draw --source ./path-to-your-terraform --architecture            # service-level view (this fork)
 terravision visualise --source ./path-to-your-terraform --show               # interactive HTML
 ```
 
 The diagram is derived from `terraform plan`, so it shows what the code actually deploys: conditionals, `count`, `for_each` and modules are resolved. Eraser and friends draw what the AI imagines; TerraVision proves what the code deploys.
 
-Output formats, pre-generated plans, AI annotations, the simplified view and every option (`terravision --help`): [Usage Guide](https://patrickchugh.github.io/terravision/usage-guide/).
+Output formats, pre-generated plans, AI annotations, the simplified view, this fork's `--architecture` view, and every option (`terravision --help`): [Usage Guide](docs/usage-guide.md).
 
 ### Try the interactive demos
 
