@@ -10,6 +10,7 @@ Tests the provider detection functionality including:
 import pytest
 from modules.provider_detector import (
     detect_providers,
+    get_graph_node_provider,
     get_provider_for_resource,
     validate_provider_detection,
     get_primary_provider_or_default,
@@ -76,6 +77,18 @@ class TestGetProviderForResource:
             get_provider_for_resource("module.storage.google_storage_bucket.data")
             == "gcp"
         )
+
+    def test_annotation_name_is_not_mistaken_for_another_cloud(self):
+        """A helper node's own name must not decide its provider.
+
+        get_provider_for_resource walks every dotted part, so
+        tv_aws_generic_application.google_login looks like GCP. Drawing then
+        hides every generic-application card. Graph nodes use the type only.
+        """
+        assert (
+            get_graph_node_provider("tv_aws_generic_application.google_login") == "aws"
+        )
+        assert get_graph_node_provider("tv_aws_generic_application.xai") == "aws"
 
 
 class TestDetectProviders:

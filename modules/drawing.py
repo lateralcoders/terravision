@@ -32,6 +32,7 @@ except PackageNotFoundError:
 import modules.config_loader as config_loader
 import modules.helpers as helpers
 from modules.provider_detector import (
+    get_graph_node_provider,
     get_primary_provider_or_default,
     get_provider_for_resource,
     SUPPORTED_PROVIDERS,
@@ -1827,7 +1828,7 @@ def _build_diagram(
     foreign = set()
     for resource in tfdata["graphdict"]:
         resource_type = helpers.get_no_module_name(resource).split(".")[0]
-        other = get_provider_for_resource(resource)
+        other = get_graph_node_provider(resource)
         if other in SUPPORTED_PROVIDERS and other != provider:
             foreign.add(resource_type)
     if foreign:

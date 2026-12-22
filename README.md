@@ -23,7 +23,7 @@ terravision draw --source ./path-to-your-terraform --architecture --planfile pla
 
 Certificate-validation DNS records, whose names start with `_`, are omitted from the architecture view.
 
-The Koshu Terraform itself is unchanged. Diagrams for a tenant are generated from a `terraform plan` and `terraform graph` of that root.
+The Koshu Terraform itself is unchanged. Diagrams for a tenant are generated from a `terraform plan` and `terraform graph` of that root. External systems that Terraform does not create, such as xAI, Intuit, and the OAuth connectors, are added in that tenant's `terravision.yml`. Drawing treats a helper node by its type, so a card named `google_login` stays on the AWS diagram.
 
 ---
 

@@ -347,6 +347,8 @@ AWS_OUTER_NODES = [
     "tv_aws_management_console",
     "tv_aws_globe",
     "tv_aws_email",
+    "tv_aws_generic_application",
+    "tv_aws_marketplace",
 ]
 
 # Order to draw nodes - leave empty string list till last to denote everything else
